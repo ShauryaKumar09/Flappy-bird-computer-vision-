@@ -215,11 +215,18 @@ def _draw_game_over(dst: np.ndarray, assets: Assets, world: World) -> None:
     draw_difficulty_picker(dst, world, cfg.GAME_H * 0.26 + 330)
 
 
-def _label(dst: np.ndarray, text: str, cx: float, y: float, scale: float = 0.6) -> None:
+def _label(
+    dst: np.ndarray,
+    text: str,
+    cx: float,
+    y: float,
+    scale: float = 0.6,
+    colour: tuple[int, int, int] = cfg.C_WHITE,
+) -> None:
     (tw, _), _ = cv2.getTextSize(text, FONT, scale, 1)
     org = (int(cx - tw / 2), int(y))
     cv2.putText(dst, text, org, FONT, scale, cfg.C_BLACK, 3, cv2.LINE_AA)
-    cv2.putText(dst, text, org, FONT, scale, cfg.C_WHITE, 1, cv2.LINE_AA)
+    cv2.putText(dst, text, org, FONT, scale, colour, 1, cv2.LINE_AA)
 
 
 def render_calibration(pane: np.ndarray, cal) -> np.ndarray:
@@ -255,7 +262,8 @@ _STATE_COLOR = {
 
 def render_camera(snap, conf: cfg.DetectorConfig) -> np.ndarray:
     """Webcam view with the arm skeleton drawn on top."""
-    from .pose import ARM_BONES  # local import keeps render.py importable headless
+    # local imports keep render.py importable headless
+    from .pose import ARM_BONES, FRAMING_WARN_S
 
     pane = cv2.resize(snap.frame, (cfg.CAM_W, cfg.CAM_H), interpolation=cv2.INTER_LINEAR)
 
@@ -283,6 +291,14 @@ def render_camera(snap, conf: cfg.DetectorConfig) -> np.ndarray:
     if L_SHOULDER in px and R_SHOULDER in px:
         y = (px[L_SHOULDER][1] + px[R_SHOULDER][1]) // 2
         cv2.line(pane, (0, y), (cfg.CAM_W, y), cfg.C_ACCENT, 1, cv2.LINE_AA)
+
+    # Arms out of frame: the skeleton on screen is extrapolation, and no flap
+    # can fire until the camera can see the wrists. Dim only lightly - the
+    # player needs to watch themselves to fix the framing.
+    if snap.arms_unseen >= FRAMING_WARN_S:
+        cv2.addWeighted(pane, 0.55, np.zeros_like(pane), 0.0, 0.0, pane)
+        _label(pane, "BACK UP - ARMS NOT VISIBLE", cfg.CAM_W / 2, cfg.CAM_H - 62, 0.85, cfg.C_WARN)
+        _label(pane, "head and waist both in frame", cfg.CAM_W / 2, cfg.CAM_H - 32, 0.5)
 
     return pane
 

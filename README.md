@@ -34,7 +34,12 @@ Keys: `1`-`4` difficulty · `SPACE` flap · `C` recalibrate · `R` restart · `A
 
 ## If it's hard to play
 
-Two independent knobs, and they fix different problems:
+First check the camera pane. **BACK UP - ARMS NOT VISIBLE** means your wrists are
+outside the frame, and no setting will help until they aren't — the model keeps
+returning arm landmarks it cannot see, which is the flailing skeleton you're
+watching. Get your head and waist both in frame, about arm's length back.
+
+Once you're framed, two independent knobs fix different problems:
 
 - **Flaps get missed** → `-s high`. That's detector sensitivity.
 - **Too many flaps needed / tiring** → press `1` for chill. That's game physics.

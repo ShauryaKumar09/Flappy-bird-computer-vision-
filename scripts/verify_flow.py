@@ -37,6 +37,7 @@ class Fake:
     h_down: float = -0.14
     span: float = 0.9
     active: bool = True
+    arms_unseen: float = 0.0
     points: dict = None
     frame: np.ndarray = None
 
