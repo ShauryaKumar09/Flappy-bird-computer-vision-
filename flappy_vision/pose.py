@@ -39,6 +39,15 @@ ARM_BONES = ((11, 12), (11, 13), (13, 15), (12, 14), (14, 16))
 
 MIN_VISIBILITY = 0.5
 
+# The model returns all 33 landmarks whether or not it can see them, so a body
+# that is out of frame comes back as confident extrapolation from the parts that
+# are - a skeleton that thrashes while you hold still. Wrists below the
+# visibility floor while the shoulders are above it is that state exactly, and
+# it is unrecoverable without moving the camera: arm_elevation() needs both
+# wrists, so the detector never receives a sample and no flap can ever fire.
+# Debounced, because a fast downstroke legitimately blurs a wrist for a frame.
+FRAMING_WARN_S = 1.0
+
 
 class _LowPass:
     def __init__(self) -> None:
@@ -270,6 +279,9 @@ class Snapshot:
     h_down: float = 0.0
     span: float = 0.0
     active: bool = False
+    # Seconds the wrists have been unreadable while the shoulders are readable.
+    # Zero whenever the arms are visible, or when no torso is found at all.
+    arms_unseen: float = 0.0
 
 
 @dataclass
@@ -301,6 +313,7 @@ class VisionThread:
         self.events: deque[FlapEvent] = deque(maxlen=32)
         self.error: Exception | None = None
         self.trace: list[dict] | None = [] if record else None
+        self._arms_seen_t: float | None = None
 
     def start(self) -> None:
         # Open the camera on the calling thread so permission errors surface
@@ -361,6 +374,16 @@ class VisionThread:
                 }
                 h_raw = arm_elevation(lms)
 
+            # Shoulders found but wrists missing means the arms are outside the
+            # frame, not that the player is holding still. Reset the clock in
+            # every other case, including "no torso at all" - that one already
+            # has its own on-screen prompt.
+            shoulders = L_SHOULDER in points and R_SHOULDER in points
+            wrists = L_WRIST in points and R_WRIST in points
+            if wrists or not shoulders or self._arms_seen_t is None:
+                self._arms_seen_t = t_capture
+            arms_unseen = t_capture - self._arms_seen_t
+
             if h_raw is not None:
                 if self.detector.update(h_raw, t_capture):
                     self.events.append(FlapEvent(t_capture, time.perf_counter()))
@@ -386,6 +409,7 @@ class VisionThread:
                 h_down=self.detector.h_down,
                 span=self.detector.band.span,
                 active=self.detector.band.active,
+                arms_unseen=arms_unseen,
             )
             with self._lock:
                 self._snapshot = snap  # overwrite, never queue - queuing is lag
